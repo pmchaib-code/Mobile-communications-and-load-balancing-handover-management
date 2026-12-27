@@ -39,18 +39,18 @@ void close(t_TOF *F)
     free(F);
 }
 
-void readBlock(t_TOF *F, int i, type_block *buf)
+void readBlock(t_TOF *F, int i, type_blockTOF *buf)
 {
-    long ofsset = sizeof(t_header) + (i - 1) * sizeof(type_block);
+    long ofsset = sizeof(t_header) + (i - 1) * sizeof(type_blockTOF);
     fseek(F->f, ofsset, SEEK_SET);
-    fread(buf, sizeof(type_block), 1, F->f);
+    fread(buf, sizeof(type_blockTOF), 1, F->f);
 }
 
-void writeBlock(t_TOF *F, int i, type_block *buf)
+void writeBlock(t_TOF *F, int i, type_blockTOF *buf)
 {
-    long ofsset = sizeof(t_header) + (i - 1) * sizeof(type_block);
+    long ofsset = sizeof(t_header) + (i - 1) * sizeof(type_blockTOF);
     fseek(F->f, ofsset, SEEK_SET);
-    fwrite(buf, sizeof(type_block), 1, F->f);
+    fwrite(buf, sizeof(type_blockTOF), 1, F->f);
 }
 
 void setHeader(t_TOF *F, char *hname, long val)
