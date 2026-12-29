@@ -88,7 +88,7 @@ void searchStation(t_TOF *F, station s, int lo, int up, int *i, int *j, int *fou
 int insertStation(t_TOF *F, station s)
 {
     int i, j, found;
-    int up = (int)getHeader(F, "nblk");
+    int up = getHeader(F, "nblk");
     searchStation(F, s, 1, up, &i, &j, &found);
     if (found)
         return 0;
@@ -173,5 +173,72 @@ int insertStation(t_TOF *F, station s)
     }
 
     setHeader(F, "nbrec", getHeader(F, "nbrec") + 1);
+    return 1;
+}
+
+int compactFile(t_TOF *F)
+{
+    if (F == NULL || F->f == NULL)
+        return -1;
+
+    long mblk = getHeader(F, "nblk");
+    long nbIns = getHeader(F, "nbrec");
+    long nbdel = getHeader(F, "nbdel");
+    long total_valid = nbIns - nbdel;
+    int b = MAXTAB;
+
+    if (mblk <= 0)
+        return 0;
+
+    if (total_valid < 0)
+        return -1;
+
+    if ((double)total_valid / ((double)mblk * b) >= 0.5)
+        return 0;
+
+    type_blockTOF buf1 = {0};
+    type_blockTOF buf2;
+    int i = 1, j, k = 1, p = 0;
+
+    while (i <= mblk && total_valid > 0)
+    {
+        readBlock(F, i, &buf2);
+        j = 0;
+
+        while (j < buf2.nb)
+        {
+            if (buf2.del[j] == 0)
+            {
+                buf1.tab[p] = buf2.tab[j];
+                buf1.del[p] = 0;
+                buf1.nb++;
+                p++;
+                total_valid--;
+
+                if (p >= b * 0.7)
+                {
+                    writeBlock(F, k, &buf1);
+                    k++;
+                    p = 0;
+                    buf1 = (type_blockTOF){0};
+                }
+            }
+
+            j++;
+        }
+
+        i++;
+    }
+
+    if (buf1.nb > 0)
+    {
+        writeBlock(F, k, &buf1);
+        k++;
+    }
+
+    setHeader(F, "nblk", k - 1);
+    setHeader(F, "nbrec", nbIns - nbdel);
+    setHeader(F, "nbdel", 0);
+
     return 1;
 }
