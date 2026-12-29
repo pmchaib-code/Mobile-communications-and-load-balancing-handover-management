@@ -71,6 +71,38 @@ static int readStation(station *s)
            readInteger("Maximum capacity: ", &s->maxcapacity);
 }
 
+static double loadingFactor(t_TOF *F)
+{
+    long nblk = getHeader(F, "nblk");
+    if (nblk <= 0)
+        return 0.0;
+
+    long liveStations = getHeader(F, "nbrec") - getHeader(F, "nbdel");
+    return (double)liveStations / ((double)nblk * MAXTAB);
+}
+
+static void reportLoadingFactor(t_TOF *F, int compactIfNeeded)
+{
+    long nblk = getHeader(F, "nblk");
+    double factor = loadingFactor(F);
+    printf("Loading factor: %.2f\n", factor);
+
+    if (!compactIfNeeded || nblk <= 0 ||
+        (factor >= 0.5 && factor <= 0.9))
+        return;
+
+    int compacted = compactFile(F);
+    if (compacted < 0)
+    {
+        fprintf(stderr, "Automatic compaction failed.\n");
+        return;
+    }
+
+    if (compacted > 0)
+        printf("Compacted. ");
+    printf("Loading factor after compaction: %.2f\n", loadingFactor(F));
+}
+
 int main(void)
 {
     char filename[] = "stations.dat";
@@ -91,7 +123,8 @@ int main(void)
                "1. Bulk load stations\n"
                "2. Search for a station\n"
                "3. Insert a station\n"
-               "4. Display the file\n"
+               "4. Delete a station\n"
+               "5. Display the file\n"
                "0. Exit\n");
 
         if (!readInteger("Choose an option: ", &option))
@@ -108,6 +141,7 @@ int main(void)
                 break;
             }
             bulkLoadingStations(F, count);
+            reportLoadingFactor(F, count > 0);
             displayFile(F);
             break;
         }
@@ -121,7 +155,7 @@ int main(void)
                 option = 0;
                 break;
             }
-            searchStation(F, query, 1, (int)getHeader(F, "nblk"),
+            searchStation(F, query.stID, 1, (int)getHeader(F, "nblk"),
                           &block, &position, &found);
             if (found)
                 printf("Station found in block %d, position %d.\n",
@@ -129,6 +163,7 @@ int main(void)
             else
                 printf("Station not found.\n");
             displayFile(F);
+            reportLoadingFactor(F, 0);
             break;
         }
         case 3:
@@ -140,20 +175,45 @@ int main(void)
                 option = 0;
                 break;
             }
-            if (insertStation(F, added))
+            int inserted = insertStation(F, added);
+            if (inserted > 0)
                 printf("Station inserted.\n");
-            else
+            else if (inserted == 0)
                 printf("A station with that ID already exists.\n");
+            else
+                fprintf(stderr, "Could not insert the station.\n");
+            reportLoadingFactor(F, inserted > 0);
             displayFile(F);
             break;
         }
         case 4:
+        {
+            int id;
+            if (!readInteger("Station ID to delete: ", &id))
+            {
+                option = 0;
+                break;
+            }
+
+            int deleted = deletStation(F, id);
+            if (deleted > 0)
+                printf("Station deleted.\n");
+            else if (deleted == 0)
+                printf("Station not found.\n");
+            else
+                fprintf(stderr, "Could not delete the station.\n");
+            reportLoadingFactor(F, deleted > 0);
             displayFile(F);
+            break;
+        }
+        case 5:
+            displayFile(F);
+            reportLoadingFactor(F, 0);
             break;
         case 0:
             break;
         default:
-            printf("Unknown option. Choose 0 through 4.\n");
+            printf("Unknown option. Choose 0 through 5.\n");
             break;
         }
     } while (option != 0);
